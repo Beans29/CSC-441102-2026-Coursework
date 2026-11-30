@@ -39,6 +39,15 @@ ROW_COLOURS = {"red": "red",
                "amber": "#b36b00",
                "blue": "blue"}
 
+# GUI colours
+BACKGROUND = "#e6dcc3"          
+BUTTON = "#5f7a4a"
+BUTTON_HOVER = "#7a9660"
+BUTTON_TEXT = "white"
+TEXT = "black"
+FIELD = "white"
+TITLE_FONT = ("Arial", 22, "bold")
+
 def run_modal(window: tk.Toplevel, parent) -> None:
     """
     Shows a window on top of its parent window and waits here until its closed.
@@ -179,7 +188,7 @@ class DetailsWindow(tk.Toplevel):
             tk.Label(self.rows_frame, text=lable + ":").grid(row=row, column=0, sticky="w")
             tk.Label(self.rows_frame, text=value).grid(row=row, column=1, sticky="w", padx=(12, 0))
                 
-        self.history_title.set(f"History ({core.plural(len(history), 'waterings')})")
+        self.history_title.set(f"History ({core.plural(len(history), 'watering')})")
         self.history_list.delete(0, "end")
         for when in history:
             self.history_list.insert("end", core.format_date(when))
@@ -279,7 +288,29 @@ class SummaryWindow(tk.Toplevel):
                 
         ttk.Button(self, text="Close", command=self.destroy).pack(pady=(0, 8))
         self.bind("<Escape>", lambda event: self.destroy())
-        
+    
+def apply_colours(window) -> None:
+    """
+    Sets the background and button colours, gets called before any widgets are created
+    """
+    window.configure(background=BACKGROUND)
+    # Windows, frames and labels made from now on get the background colour
+    for kind in ("Toplevel", "Frame", "Label"):
+        window.option_add(f"*{kind}.background", BACKGROUND)
+
+    window.option_add("*Label.foreground", TEXT)
+    for kind in ("Entry", "Listbox"):
+        window.option_add(f"*{kind}.background", FIELD)
+        window.option_add(f"*{kind}.foreground", TEXT)
+    window.option_add("*Entry.insertBackground", TEXT)      # the blinking cursor
+
+    # The clam theme is used because the standard Mac theme ignores button colours
+    style = ttk.Style()
+    style.theme_use("clam")
+    style.configure("TButton", background=BUTTON, foreground=BUTTON_TEXT, padding=(10, 4))
+    style.map("TButton", background=[("active", BUTTON_HOVER)])
+    
+    
               
 class PlantApp(tk.Tk):
     """
@@ -288,8 +319,9 @@ class PlantApp(tk.Tk):
     
     def __init__(self, conn):
         super().__init__()
+        apply_colours(self)
         self.conn = conn
-        self.title("Plant Care")
+        self.title("Plant Water Monitor")
         
         self.sort_column = "id"
         self.descending = False
@@ -297,10 +329,17 @@ class PlantApp(tk.Tk):
         self.search_var = tk.StringVar()
         self.location_var = tk.StringVar(value=ALL_LOCATIONS)
         
+        self.build_title()
         self.build_filter_bar()
         self.build_table()
         self.build_bottom_bar()
         self.refresh()
+    
+    def build_title(self) -> None:
+        """
+        Creates the title at the top of the window
+        """
+        tk.Label(self, text="Plant Water Monitor", font=TITLE_FONT).pack(pady=(8, 0))
         
     def build_filter_bar(self) -> None:
         """
@@ -404,6 +443,8 @@ class PlantApp(tk.Tk):
             new["interval_days"],
             acquired
         )
+        self.refresh(note=f"Added {core.format_id(plant.id)} {plant.name}.")
+        self.select_plant(plant.id)
         
     def on_locations(self) -> None:
         """
