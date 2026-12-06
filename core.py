@@ -1,6 +1,10 @@
 """File: core.py
 CSC-44102-2026-Coursework
 Author: X9J77
+
+Contains the core logic of the application, including: input validation,
+date calculations, sorting and filtering, and database access. Nothing in
+this file interacts with the user, and nothing in this file knows about the GUI or CLI.
 """
 
 import calendar
@@ -24,7 +28,7 @@ MAX_INTERVAL_DAYS = 365
 MAX_AGE_YEARS = 999
 
 
-FIELD_LABLES = {
+FIELD_LABLES = {            # Maps the field names to their labels for error messages
     "name": "Name",
     "plant_type": "Type",
     "location": "Location",}
@@ -34,19 +38,22 @@ class WaterState(Enum):
     """The differnt watering states a plant can be in on a given day."""
     
     PENDING = "pending"         # No watering recorded yet
-    OVERDUE = "overdue"         #The due date us before the current day
-    TODAY = "today"             #Watering due date is today
-    UPCOMING = "upcoming"       #Plant is due to be watered 
+    OVERDUE = "overdue"         # The due date us before the current day
+    TODAY = "today"             # Watering due date is today
+    UPCOMING = "upcoming"       # Plant is due to be watered 
 
-STATE_COLOUR = {
+STATE_COLOUR = {                # The colour to use for each watering state, or None for no colour  
     WaterState.OVERDUE: "red",
     WaterState.TODAY: "amber",
     WaterState.PENDING: "blue",
     WaterState.UPCOMING: None,
 }
+
 @dataclass
 class Plant:
-    
+    """
+    One plant object and its data types
+    """
     id: int | None                                       #Value set to None until the database assigns an ID to the plant
     name: str                                            #The name of the plant
     plant_type: str                                      #The type of the plant
@@ -62,9 +69,10 @@ class ValidationError(Exception):
     'message' describes the problem.
     """
     
-    def __init__(self, errors: list[str]):
-        super().__init__(f"{len(errors)} problem(s) found")
-        self.errors = errors
+    def __init__(self, field_name: str, message: str):
+        super().__init__(message)
+        self.field = field_name
+        self.message = message
         
 class PlantNotFound(Exception):
     """An ID was given that no plant has. Raised by get_plant_by_id()"""
@@ -90,7 +98,9 @@ class ImportFailed(Exception):
 
 
 def clean_text(raw: str, field_name: str, max_len: int) -> str:
-    """Clean and validate a text field"""
+    """
+    Cleans and validate a text field
+    """
     text = raw.strip()
     label = FIELD_LABLES[field_name]
     if not text:
@@ -100,22 +110,30 @@ def clean_text(raw: str, field_name: str, max_len: int) -> str:
     return text
     
 def parse_name(raw: str) -> str:
-    """"Check a plant's name is valid"""
+    """"
+    Checks a plant's name is valid
+    """
     return clean_text(raw, "name", MAX_NAME)
 
 
 def parse_type(raw: str) -> str:
-    """Check a plant's type is valid"""
+    """
+    Checks a plant's type is valid
+    """
     return clean_text(raw, "plant_type", MAX_TYPE)
 
 
 def parse_location(raw: str) -> str:
-    """Check a plant's location is valid"""
+    """
+    Checks a plant's location is valid
+    """
     return clean_text(raw, "location", MAX_LOCATION)
 
 
 def parse_whole_number(raw: str, field_name: str, min_value: int, max_value: int, message: str) -> int:
-    """Turn a string into a whole number and check it is within the given range"""
+    """
+    Turns a string into a whole number and check it is within the given range
+    """
     try:
         number = int(raw.strip())
     except ValueError:
@@ -125,7 +143,9 @@ def parse_whole_number(raw: str, field_name: str, min_value: int, max_value: int
     return number
 
 def parse_interval_days(raw: str) -> int:
-    """Check a watering interval: a whole number of days between 1 and 365"""
+    """
+    Checks watering interval: a whole number of days between 1 and 365
+    """
     return parse_whole_number(
         raw, "interval_days", MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS,
         f"Watering interval must be a whole number of days between {MIN_INTERVAL_DAYS} and {MAX_INTERVAL_DAYS}."
@@ -133,7 +153,9 @@ def parse_interval_days(raw: str) -> int:
     
     
 def parse_age_years(raw: str) -> int:
-    """Check a plant's age: a whole number of years between 0 and 999"""
+    """
+    Checks plant's age: a whole number of years between 0 and 999
+    """
     return parse_whole_number(
         raw, "age_years", 0, MAX_AGE_YEARS,
         f"Age must be a whole number of years between 0 and {MAX_AGE_YEARS}."
@@ -141,21 +163,27 @@ def parse_age_years(raw: str) -> int:
     
 
 def parse_age_months(raw: str) -> int:
-    """Check the months part of a plant's age: a whole number of months between 0 and 11"""
+    """
+    Checks the months part of a plant's age: a whole number of months between 0 and 11
+    """
     return parse_whole_number(
         raw, "age_months", 0, 11,
         "Months must be a whole number between 0 and 11."
     )
 
 def parse_plant_id(raw: str) -> int:
-    """Read a plant ID typed with or without leading 0's, and check it is a positive whole number"""
+    """
+    Reads a plant's ID typed with or without leading 0's, and check it is a positive whole number
+    """
     return parse_whole_number(
         raw, "plant_id", 1, 9999,
         f"Plant ID must be a positive whole number between 1 and 9999."
     )
     
 def parse_date(raw: str, field_name: str= "date") -> date:
-    """Read a date typed as DD/MM/YYYY and check it is a valid date"""
+    """
+    Reads a date typed as DD/MM/YYYY and check it is a valid date
+    """
     try:
         #strptime() will raise a ValueError if the string is not a valid date
         return datetime.strptime(raw.strip(), DATE_FORMAT).date()
@@ -163,7 +191,9 @@ def parse_date(raw: str, field_name: str= "date") -> date:
         raise ValidationError(field_name, f"Date must be in the format DD/MM/YYYY and be a valid date.") from None
     
 def parse_watering_date(raw: str, today: date) -> date:
-    """Read a watering date typed as DD/MM/YYYY and check it is a valid date, not in the future"""
+    """
+    Reads a watering date typed as DD/MM/YYYY and check it is a valid date, not in the future
+    """
     when = parse_date(raw, "watering_date")
     if when > today:
         raise ValidationError("watering_date", "Watering date cannot be in the future.")
@@ -176,15 +206,19 @@ def parse_watering_date(raw: str, today: date) -> date:
 
 
 def plural (count: int, word: str) -> str:
-    """Join a count and a word, adding an 's' if the count is not 1"""
+    """
+    Joins and counts and a word, adding an 's' if the count is not 1
+    """
     return f"{count} {word}" + ("s" if count != 1 else "")
 
 def acquired_from_age(years: int, months: int, today: date) -> date:
-    """Work out the date a plant was acquired from its age in years and months
+    """
+    Works out the date a plant was acquired from its age in years and months
     
     Checks the whole number of months, if that month is shorter than the current day,
     it uses the last day of that month.
     """
+    #Countu the months since year 0, then subtract the age in months, then convert back to year and month
     months_since_year_zero = today.year * 12  + (today.month - 1) - (years * 12 + months)
     year, month_index = divmod(months_since_year_zero, 12)
     month = month_index + 1
@@ -192,14 +226,18 @@ def acquired_from_age(years: int, months: int, today: date) -> date:
     return date(year, month, min(today.day, last_day_of_month))
 
 def age_of (acquired: date, today: date) -> tuple[int, int]:
-    """Retrun a plants age as completed (years, months)"""
+    """
+    Returns a plant's age as completed (years, months)
+    """
     months = (today.year - acquired.year) * 12 + (today.month - acquired.month)
     if today.day < acquired.day:
         months -= 1                                             #Month not completed yet
     return divmod(max(months, 0), 12)
 
 def format_age(years: int, months: int) -> str:
-    """Shows an age in one uniyt, either years or months, with pluralisation"""
+    """
+    Shows an age in one uniyt, either years or months, with pluralisation
+    """
     if years >= 1:
         return plural(years, "year")
     if months >= 1:
@@ -207,11 +245,16 @@ def format_age(years: int, months: int) -> str:
     return "< 1 month"
 
 def format_date(d: date) -> str:
-    """Format a date as DD-MM-YYYY"""
+    """
+    Formats a date as DD-MM-YYYY
+    """
     return f"{d.day:02d}/{d.month:02d}/{d.year:04d}"
 
 def plant_to_fields(plant: Plant, today: date) -> dict:
-    """Return a plant's editable values: the shape the edit screen works on."""
+    """
+    Return a plant's editable values: the shape the edit screen works on.
+    The acquired date is converted to an age in years and months, as the edit screen expects
+    """
     years, months = age_of(plant.acquired, today)
     return {
         "name": plant.name,
@@ -223,7 +266,8 @@ def plant_to_fields(plant: Plant, today: date) -> dict:
     }
 
 def make_plant(clean: dict, today: date, original: Plant) -> Plant:
-    """Build the edited Plant from checked values.
+    """
+    Builds the edited Plant from checked values.
 
     The stored acquired date is kept unless the age was actually changed. An
     age is only precise to the month, so recalculating the date on every save
@@ -250,18 +294,24 @@ def make_plant(clean: dict, today: date, original: Plant) -> Plant:
 
 
 def last_watered(plant: Plant) -> date | None:
-    """Return the last date the plant was watered, or None if it has never been watered"""
+    """
+    Returns the last date the plant was watered, or None if it has never been watered
+    """
     return max(plant.waterings) if plant.waterings else None
 
 def next_due(plant: Plant) -> date | None:
-    """Return the next date the plant is due to be watered, or None if it has never been watered"""
+    """
+    Returns the next date the plant is due to be watered, or None if it has never been watered
+    """
     last = last_watered(plant)
     if last is None:
         return None
     return last + timedelta(days=plant.interval_days) 
 
 def days_until_due(plant: Plant, today: date) -> int | None:
-    """Days until the plant is due to be watered, or None if it has never been watered"""
+    """
+    Days until the plant is due to be watered, or None if it has never been watered
+    """
     due = next_due(plant)
     if due is None:
         return None
@@ -269,21 +319,27 @@ def days_until_due(plant: Plant, today: date) -> int | None:
 
 
 def days_since_watered(plant: Plant, today: date) -> int | None:
-    """The days since the last watering, or none if never watered"""
+    """
+    The days since the last watering, or none if never watered
+    """
     last = last_watered(plant)
     if last is None:
         return None
     return (today - last).days
 
 def days_overdue(plant: Plant, today: date) -> int:
-    """How many days late the watering is, will display 0 if it is not late"""
+    """
+    How many days late the watering is, will display 0 if it is not late
+    """
     days = days_until_due(plant, today)
     if days is None or days >= 0:
         return 0 
     return -days
 
 def water_state(plant: Plant, today: date) -> WaterState:
-    """ Decides which of the four states a plant is in today """
+    """ 
+    Decides which of the four states a plant is in today 
+    """
     
     days = days_until_due(plant, today)
     if days is None:
@@ -300,11 +356,15 @@ def water_state(plant: Plant, today: date) -> WaterState:
 
 
 def format_id(plant_id: int) -> str:
-    """Format a plant ID as a 4 digit number with leading 0's"""
+    """
+    Formats a plant's ID as a 4 digit number with leading 0's
+    """
     return f"{plant_id:04d}"
 
 def format_next_water(plant: Plant, today: date) -> str:
-    """The next water column: "in X days" or "Overdue by X days" or "Pending" """
+    """
+    Formats the next water column: "in X days" or "Overdue by X days" or "Pending"
+    """
     days = days_until_due(plant, today)
     if days is None:
         return "Pending"
@@ -315,7 +375,9 @@ def format_next_water(plant: Plant, today: date) -> str:
     return f"Overdue by {plural(-days, 'day')}"
 
 def status_line(plants: list[Plant], today: date) -> str:
-    """ Quick view status line that displays below CLI table"""
+    """ 
+    Quick view status line that displays below CLI table
+    """
     counts = {state: 0 for state in WaterState}
     for plant in plants:
         counts[water_state(plant, today)] += 1
@@ -325,7 +387,9 @@ def status_line(plants: list[Plant], today: date) -> str:
     )
 
 def details_rows(plant: Plant, today: date) -> list[tuple[str, str]]:
-    """Lines of the details page, as (lable, value) pairs"""
+    """
+    Lines of the details page, as (lable, value) pairs
+    """
     years, months = age_of(plant.acquired, today)
     last = last_watered(plant)
     if last is None:
@@ -349,6 +413,11 @@ def details_rows(plant: Plant, today: date) -> list[tuple[str, str]]:
 #************************************************************
 #  Lists
 #************************************************************ 
+"""
+For each column that can be sorted, a function that returns the value to sort by, 
+or None if there is no value. Text is compared case-insensitively, and plants with 
+no value for that column come last in the sorted list.
+"""
 
 SORT_KEYS = {
     "id": lambda plant, today: plant.id,
@@ -361,10 +430,11 @@ SORT_KEYS = {
 }
 
 def sort_plants(plants: list[Plant], column: str, today: date, descending: bool = False) -> list[Plant]:
-    """ Returns the plants sorted by one column.
+    """ 
+    Returns the plants sorted by one column.
     
-        plants with equal keys keep the order they came in.
-        plants with no valure for the column come last in the sorted list
+    plants with equal values keep the order they came in.
+    plants with no value for the column come last in the sorted list.
     """
     if column not in SORT_KEYS:
         raise ValidationError("sort", f"Sort by one of: {', '.join(SORT_KEYS)}.")
@@ -375,7 +445,8 @@ def sort_plants(plants: list[Plant], column: str, today: date, descending: bool 
     return ordered + without_value
 
 def search_plants(plants: list [Plant], term: str) -> list[Plant]:
-    """ Linear search: the plants who's name or location contains 'term'
+    """ 
+    Linear search: returns the plants who's name or location contains 'term'
     
     Every plant is checked once. case is ignored
     """
@@ -389,12 +460,16 @@ def search_plants(plants: list [Plant], term: str) -> list[Plant]:
     return matches
 
 def filter_by_location(plants: list[Plant], location: str) -> list[Plant]:
-    """Fileters plants by location """
+    """
+    Filters plants by location 
+    """
     wanted = " ".join(location.split()).casefold()
     return [plant for plant in plants if plant.location.casefold() == wanted]
 
 def known_locations(plants: list[Plant]) -> list[str]:
-    """Lists every location in use in alphabetical order"""
+    """
+    Lists every location in use in alphabetical order
+    """
     spelling_by_key: dict[str, str] = {}
     for plant in plants:
         spelling_by_key.setdefault(plant.location.casefold(), plant.location)
@@ -403,7 +478,7 @@ def known_locations(plants: list[Plant]) -> list[str]:
 @dataclass
 class LocationSummary:
     """
-    One row of location summery>
+    One row of location summery
     """
     
     location: str
@@ -467,8 +542,9 @@ def visible_plants(
     descending: bool = False,
 ) -> list [Plant]:
     
-    """ Applys what the table is currently showinf: search, then filter, then order.
-        Today view has its own ranking, so that column is ignored
+    """ 
+    Applys what the table is currently showinf: search, then filter, then order.
+    Today view has its own ranking, so that column is ignored
     """
     shown = search_plants(plants, search)
     if location:
@@ -478,9 +554,12 @@ def visible_plants(
     return sort_plants(shown, sort_column, today, descending)
     
 
-#************************************************************
+#******************************************************************************
 #   Database Functions
-#************************************************************
+#
+#   Values are passed to SQLite as parameters, so no SQL injection is possible.
+#   The database file is created in the same folder as this file.
+#***************************************************************************
    
 
 def connect(path=None) -> sqlite3.Connection:
@@ -488,13 +567,19 @@ def connect(path=None) -> sqlite3.Connection:
     if path is None:
         path = Path(__file__).resolve().parent / DB_FILENAME
     conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    conn.row_factory = sqlite3.Row              # Rows can be read by column name
+    conn.execute("PRAGMA foreign_keys = ON")    # SQLite only applues ON DELETE CASECADE if this is set
     create_tables(conn)
     return conn
 
 def create_tables(conn: sqlite3.Connection) -> None:
-    """Create two tables if they are not there already"""    
+    """
+    Create two tables if they are not there already
+    
+    Each watering is its own row in the care_log table, with a foreign key to the plant it belongs to.
+    UNIQUE is used to prevent the same plant being watered twice on the same day, and ON DELETE CASCADE
+    is used to delete all the waterings when a plant is deleted.
+    """    
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS plants (
@@ -521,7 +606,9 @@ def create_tables(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 def _row_to_plant(row: sqlite3.Row, waterings: list[date]) -> Plant:
-    """Turn a database row into a Plant object"""
+    """
+    Turns a database row into a Plant object
+    """
     return Plant(
         row["id"],
         row["name"],
@@ -532,7 +619,9 @@ def _row_to_plant(row: sqlite3.Row, waterings: list[date]) -> Plant:
     )
     
 def _require_plant(conn: sqlite3.Connection, plant_id: int) -> None:
-    """Raise PlantNotFound unless a plant with this ID exists."""
+    """
+    Raisea PlantNotFound unless a plant with this ID exists.
+    """
     found = conn.execute("SELECT 1 FROM plants WHERE id = ?", (plant_id,)).fetchone()
     if found is None:
         raise PlantNotFound(f"No plant with ID {format_id(plant_id)}.")
@@ -567,7 +656,11 @@ def add_plant(conn,
               interval_days: int,
               acquired: date
               ) -> Plant:
-    """ Add a new plant to the database and return the Plant object"""
+    
+    """ 
+    Add a new plant to the database and return the Plant object
+    """
+    
     cursor = conn.execute(
         "INSERT INTO plants (name, plant_type, location, interval_days, acquired) VALUES (?, ?, ?, ?, ?)",
         (name,
@@ -581,7 +674,11 @@ def add_plant(conn,
     return Plant(cursor.lastrowid, name, plant_type, location, interval_days, acquired)
 
 def get_history(conn: sqlite3.Connection, plant_id: int) -> list[date]:
-    """Every watering date for one plant, newest frist."""
+    """
+    Gets every watering date for one plant, newest first.
+    
+    Uses ISO format for the date, as that is what SQLite stores, and converts to a date object for the Plant
+    """
     rows = conn.execute(
         "SELECT care_date FROM care_log WHERE plant_id = ? ORDER BY care_date DESC",
         (plant_id,),
@@ -589,22 +686,33 @@ def get_history(conn: sqlite3.Connection, plant_id: int) -> list[date]:
     return [date.fromisoformat(row["care_date"]) for row in rows]
 
 def get_plant(conn: sqlite3.Connection, plant_id: int) -> Plant:
-    """Load one plant with its waterings. Raises PLantNotFound for unknown IDs."""
+    """
+    Loads one plant with its waterings. Raises PLantNotFound for unknown IDs.
+    """
     _require_plant(conn, plant_id)
     row = conn.execute("SELECT * FROM plants WHERE id = ?", (plant_id,)).fetchone()
     return _row_to_plant(row, get_history(conn, plant_id))
 
 def get_all_plants(conn: sqlite3.Connection) -> list[Plant]:
-    """Load every plant with its waterings, in ID order."""
+    """
+    Load every plant with its waterings, in ID order. This is done in two passes, so
+    that the care log can be grouped by plant ID in memory, rather than making a 
+    separate query for each plant.
+    """
+    
     plant_rows = conn.execute("SELECT * FROM plants ORDER BY id").fetchall()
-    # One pass over the care log, grouping the dates by plant ID.
+    """ 
+    One pass over the care log, grouping the dates by plant ID.
+    """
     dates_by_plant: dict[int, list[date]] = {}
     for row in conn.execute("SELECT plant_id, care_date FROM care_log ORDER BY care_date"):
         dates_by_plant.setdefault(row["plant_id"], []).append(date.fromisoformat(row["care_date"]))
     return [_row_to_plant(row, dates_by_plant.get(row["id"], [])) for row in plant_rows]
 
 def update_plant(conn: sqlite3.Connection, plant: Plant) -> None:
-    """Saves the edited details of an existing plant"""
+    """
+    Saves the edited details of an existing plant
+    """
     _require_plant(conn, plant.id)
     conn.execute(
         "UPDATE plants SET name = ?, plant_type = ?, location = ?, interval_days = ?,"
@@ -614,15 +722,19 @@ def update_plant(conn: sqlite3.Connection, plant: Plant) -> None:
     conn.commit()
     
 def delete_plant(conn: sqlite3.Connection, plant_id: int) -> None:
-    """Delete a plant"""
+    """
+    Delete a plant
+    """
     _require_plant(conn, plant_id)
     conn.execute("DELETE FROM plants WHERE id = ?", (plant_id,))
     conn.commit()
     
         
 def add_watering(conn: sqlite3.Connection, plant_id: int, when: date) -> bool:
-    """Record True if a new entry was stored, or False if that date was already recored
-    allowing for multiple waterings on the same plant on the same day"""
+    """
+    Records True if a new entry was stored, or False if that date was already recored
+    allowing for multiple waterings on the same plant on the same day
+    """
     _require_plant(conn, plant_id)
     cursor = conn.execute(
     "INSERT OR IGNORE INTO care_log (plant_id, care_date) VALUES (?, ?)",
@@ -633,16 +745,16 @@ def add_watering(conn: sqlite3.Connection, plant_id: int, when: date) -> bool:
 
 #******************************************************
 # Imports and Exports
-#******************************************************
-
+#
 # Describes how each JSON value type is in a import error
+#
+#******************************************************
 
 JSON_TYPE_NAMES = {str: "text in quotes", int: "a whole number", list: "a list"}
 
 def _read_key(record: dict, key: str, kind: type, parse, problems: list[str]):
     """
     Checks one key of an import record
-    
     The key must be there, and hold the right type of JSON valur=e, and pass the
     same rule as the forms. returns a cleaned value or none after adding a line to problems
     """
@@ -665,7 +777,8 @@ def _read_key(record: dict, key: str, kind: type, parse, problems: list[str]):
 
 def _plant_from_record(record, today: date) -> tuple[Plant | None, list[str]]:
     """
-    Check one plant from an import file. Returns (plant, problems).
+    Checks one plant from an import file. Returns (plant, problems).
+    Every problem found is added to the problems list, so the user can fix them all at once.
     """
     if not isinstance(record, dict):
         return None, ["must be an object in curly brakcets"]
@@ -681,6 +794,7 @@ def _plant_from_record(record, today: date) -> tuple[Plant | None, list[str]]:
         elif age_of(acquired, today)[0] > MAX_AGE_YEARS:
             problems.append(f"acquired: cannot be more than {MAX_AGE_YEARS} years ago.")
     
+    # Watering dates are optional, but if they are there they must be a list of valid dates, not in the future
     waterings: set[date] = set()
     entires = record.get("waterings", [])
     if type(entires) is not list:
@@ -695,6 +809,7 @@ def _plant_from_record(record, today: date) -> tuple[Plant | None, list[str]]:
             except ValidationError as error:
                 problems.append(f"waterings, entry {position}: {error.message}")
             
+            
     if problems:
         return None, problems
     return Plant(None, name, plant_type, location, interval, acquired, sorted(waterings)), []
@@ -702,7 +817,6 @@ def _plant_from_record(record, today: date) -> tuple[Plant | None, list[str]]:
 def read_import_file(path, today: date) -> list[Plant]:
     """
     Reads and checks a JSON import file
-    
     returns the plants ready to import. if anything is wrong, it raises 
     ImportFailed listing the problem, so one bad record means nothing is imported
     allowing the user to fix the broken file
@@ -714,7 +828,7 @@ def read_import_file(path, today: date) -> list[Plant]:
         raise ImportFailed([f"The file was not found: {path}"]) from None
     except OSError as error:
         raise ImportFailed([f"The file could not be opened ({error.strerror})"]) from None
-    except ValueError as error:
+    except ValueError as error:                                 # Bad JSON raises a ValueError, with a message of what is wrong
         raise ImportFailed([f"The file is not valid JSON ({error})"]) from None
     
     if not isinstance(data, dict) or type(data.get("plants")) is not list:
@@ -736,9 +850,8 @@ def read_import_file(path, today: date) -> list[Plant]:
 def import_plants(conn: sqlite3.Connection, plants: list[Plant]) -> int:
     """
     Save plants returned by read_import_file. returns how many were added.
-    
     All the inserts share one transaction, so either every plant is added or,
-    if anything goes wrong half wat through, no plants are effected
+    if anything goes wrong half way through, no plants are effected
     """
     with conn:
         for plant in plants:
@@ -747,7 +860,9 @@ def import_plants(conn: sqlite3.Connection, plants: list[Plant]) -> int:
 
 def export_plants(conn: sqlite3.Connection, path) -> int:
     """
-    Writes every plant and its history to a JSON file, and retuns how many
+    Writes every plant and its history to a JSON file, and returns how many were exported.
+    The file uses the same format as the import file, so it can be exported and be
+    re-imported. 
     """
     plants = get_all_plants(conn)
     data = {
@@ -770,6 +885,3 @@ def export_plants(conn: sqlite3.Connection, path) -> int:
     except OSError as error:
         raise ValidationError("path", f"That file could not be written ({error.strerror}).") from None
     return len(plants)
-
-        
-        
