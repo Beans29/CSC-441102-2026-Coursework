@@ -1,6 +1,13 @@
 """
 File Name: gui.py
+CSC-441102-2026-Coursework
 Author: X9J77
+
+The graphical user interface for the plant water monitor.
+The main window shows a table of all the plants, with buttons
+to add, open, import and export. Double-clicking a row or clicking
+open shows the details window for that plant, where it can be
+watered,edited or removed. The details window also shows the watering history.
 
 """
 import os
@@ -10,6 +17,10 @@ from tkinter import ttk, messagebox, filedialog
 
 import core
 
+
+# Table columns: (field name, heading, width in pixels). The names match
+# core.SORT_KEYS, so clickinh a heading sorts by that field. The width is
+# used to set the column width
 COLUMNS = (
     ("id", "ID", 55),
     ("name", "Name", 160),
@@ -19,8 +30,9 @@ COLUMNS = (
     ("next", "Next Water", 140),
 )
 
-ALL_LOCATIONS = "All locations"
+ALL_LOCATIONS = "All locations"     # First chocide in the location dropdown, which shows every plant
 
+# The fields in the add/edit form: (field name, label, parser). The field names match the Plant attributes
 FROM_FIELDS = (
     ("name", "Name", core.parse_name),
     ("plant_type", "Type", core.parse_type),
@@ -29,17 +41,17 @@ FROM_FIELDS = (
     ("age_years", "Age: years", core.parse_age_years),
     ("age_months", "Age: months (0 to 11)", core.parse_age_months),
 )
-ERROR_RED = "red"
+ERROR_RED = "red"                       # Error line text colour
 
 JSON_FILES = [("JSON files", "*.json"), ("All files", "*.*")]   #File types offered in the Import and Export
+
 MAX_ERRORS_SHOWN = 12                                           #Import error box lists this many problems, then says how many more
 
-# Text colour of a row for each colour name in nore.STATE_COLOUR
-ROW_COLOURS = {"red": "red",
+ROW_COLOURS = {"red": "red",                                    # Text colour of a row for each colour name in nore.STATE_COLOUR
                "amber": "#b36b00",
                "blue": "blue"}
 
-# GUI colours
+# Window colours
 BACKGROUND = "#e6dcc3"          
 BUTTON = "#5f7a4a"
 BUTTON_HOVER = "#7a9660"
@@ -59,6 +71,7 @@ def run_modal(window: tk.Toplevel, parent) -> None:
     window.wait_visibility()    #Window must be on the screen before it can take the grab
     window.grab_set()           #Send all clicks and keys to this window
     parent.wait_window(window)  #Pasue here utll the window closes
+    
     if isinstance(parent, tk.Toplevel) and parent.winfo_exists():
         parent.grab_set()       #A window opened from another window
     
@@ -82,6 +95,7 @@ class PlantForm(tk.Toplevel):
         self.vars = {}      # field name -> the text in its box
         self.errors = {}    # field name -> the error line under its box
         self.boxes = {}     # field name -> the box itself
+        
         for row, (field_name, label, parser) in enumerate(FROM_FIELDS):
             self.vars[field_name] = tk.StringVar(value=str(values.get(field_name, "")))
             self.errors[field_name] = tk.StringVar()
@@ -103,10 +117,12 @@ class PlantForm(tk.Toplevel):
         
     def on_save(self) -> None:
         """
-        Checks every box and shows a message under each one
+        Checks every box and shows a message under each one that is wrong
+        If everything is valid, 'result' holds the cleaned values and the form closes
         """
         clean = {}
         first_bad = None
+        
         for field_name, label, parser in FROM_FIELDS:
             try:
                 clean[field_name] = parser( self.vars [field_name].get())
@@ -115,6 +131,7 @@ class PlantForm(tk.Toplevel):
                 self.errors[field_name].set(error.message)
                 if first_bad is None:
                     first_bad = field_name
+                    
         if first_bad is not None:
             self.boxes[first_bad].focus_set()
             return
@@ -125,10 +142,11 @@ class DetailsWindow(tk.Toplevel):
     """
     Shows one plants details, watering history, and buttons to water or remove it
         
-    The windo reloads the plant from the database after every change, so what is showed is 
+    The window reloads the plant from the database after every change, so what is showed is 
     always saved. on_change is called after a watering so the table behind can redraw. If the plant
     is removed, 'message' holds a line for the main window
     """
+    
     def __init__(self, parent, conn, plant_id: int, on_change):
         super().__init__(parent)
         self.conn = conn
@@ -136,11 +154,11 @@ class DetailsWindow(tk.Toplevel):
         self.on_change = on_change
         self.message = ""
         self.resizable(False, False)
-        
+
         self.heading = tk.StringVar()
         tk.Label(self, textvariable=self.heading).pack(anchor="w", padx=8, pady=(8, 4))
         
-        self.rows_frame = tk.Frame(self)
+        self.rows_frame = tk.Frame(self)            # refresh() fills this with the plants details, one row for each field
         self.rows_frame.pack(fill="x", padx=8)
         
         self.history_title = tk.StringVar()
@@ -155,41 +173,47 @@ class DetailsWindow(tk.Toplevel):
         
         water = tk.Frame(self)
         water.pack(fill="x", padx=8, pady=(8, 0))
+        
         tk.Label(water, text="Date (empty = today):").pack(side="left")
         self.date_var = tk.StringVar()
         tk.Entry(water, textvariable=self.date_var, width=12).pack(side="left", padx=8)
         ttk.Button(water, text="water", command=self.on_water).pack(side="left")
-        self.error = tk.StringVar()
-        self.feedback = tk.StringVar()
+        
+        self.error = tk.StringVar()                   # Red line under the water button, shows what was wrong with the date typed
+        self.feedback = tk.StringVar()                # What the last did
+        
         tk.Label(self, textvariable=self.error, fg=ERROR_RED).pack(anchor="w", padx=8)
         tk.Label(self, textvariable=self.feedback).pack(anchor="w", padx=8)
         
         buttons = tk.Frame(self)
         buttons. pack(pady= 8)
+        
         ttk.Button(buttons, text="Edit", command=self.on_edit).pack(side="left", padx=4)
         ttk.Button(buttons, text="Remove", command=self.on_remove).pack(side="left", padx=4)
         ttk.Button(buttons, text="Close", command=self.destroy).pack(side="left", padx=4)
-        self.bind("<Escape>", lambda event: self.destroy())
         
+        self.bind("<Escape>", lambda event: self.destroy())
         self.refresh()
         
     def refresh(self) -> None:
         """
-        Relaods the plants and redraws the details and history
+        Reloads the plants and redraws the details and history
         """
         plant = core.get_plant(self.conn, self.plant_id)
         history = core.get_history(self.conn, self.plant_id)
         self.title(f"Plant {core.format_id(plant.id)}")
         self.heading.set(f"{core.format_id(plant.id)} - {plant.name}")
-            
+        # Removes the old rows, then adds a row for each field in the plant
         for widget in self.rows_frame.winfo_children():
             widget.destroy()
+            
         for row, (lable, value) in enumerate(core.details_rows(plant, date.today())):
             tk.Label(self.rows_frame, text=lable + ":").grid(row=row, column=0, sticky="w")
             tk.Label(self.rows_frame, text=value).grid(row=row, column=1, sticky="w", padx=(12, 0))
                 
         self.history_title.set(f"History ({core.plural(len(history), 'watering')})")
         self.history_list.delete(0, "end")
+        
         for when in history:
             self.history_list.insert("end", core.format_date(when))
         
@@ -206,6 +230,7 @@ class DetailsWindow(tk.Toplevel):
             self.error.set(error.message)
             self.feedback.set("")
             return
+        
         plant = core.get_plant(self.conn, self.plant_id)
         if core.add_watering(self.conn, self.plant_id, when):
             self.feedback.set(f"Watered {core.format_id(plant.id)} {plant.name} on {core.format_date(when)}.")
@@ -229,7 +254,6 @@ class DetailsWindow(tk.Toplevel):
         
         if form.result is None:     # Cancelled or window was closed
             return
-        
         if form.result == orginal:
             self.error.set("")
             self.feedback.set("No changes were made.")
@@ -240,6 +264,7 @@ class DetailsWindow(tk.Toplevel):
             messagebox.showerror("Plant Care", str(error), parent=self)
             self.destroy()
             return
+        
         self.error.set("")
         self.feedback.set(f"Saved cahnges to {core.format_id(plant.id)} {form.result['name']}.")
         self.refresh()
@@ -253,6 +278,7 @@ class DetailsWindow(tk.Toplevel):
         count = len(core.get_history(self.conn, self.plant_id))
         question = (f"Delete {core.format_id(self.plant_id)} {plant.name} and its "
                     f"{core.plural(count, 'watering')}? This cannot be undone")
+        
         if not messagebox.askyesno("Remove plant", question, parent=self):
             return
         core.delete_plant(self.conn, self.plant_id)
@@ -272,9 +298,10 @@ class SummaryWindow(tk.Toplevel):
         rows = core.location_summary(plants, today)
         columns = (("location", "Location", 160), ("plants", "Plants", 70), ("due", "Due today", 80), ("overdue", "Overdue", 70))
         self.tree = ttk.Treeview(self, columns=tuple(c[0] for c in columns), show="headings",
-                                 height=min(max(len(rows) + 1, 3), 15))                
+                                 height=min(max(len(rows) + 1, 3), 15))
+        # One line per location, plus a total line, but at least 3 lines and at most 15 lines        
         for name, heading, width in columns:
-            self.tree.heading(name, text=heading)
+            self.tree.heading(name, text=heading)       # Text on the left, numbers on right
             self.tree.column(name, width=width, anchor="w" if name == "location" else "e")
                     
         for row in rows:
@@ -285,7 +312,7 @@ class SummaryWindow(tk.Toplevel):
             sum(row.due_today for row in rows),
             sum(row.overdue for row in rows)))
         self.tree.pack(padx=8, pady=8)
-                
+            
         ttk.Button(self, text="Close", command=self.destroy).pack(pady=(0, 8))
         self.bind("<Escape>", lambda event: self.destroy())
     
@@ -323,6 +350,7 @@ class PlantApp(tk.Tk):
         self.conn = conn
         self.title("Plant Water Monitor")
         
+        # The tables current settings
         self.sort_column = "id"
         self.descending = False
         self.today_only = False
@@ -377,12 +405,14 @@ class PlantApp(tk.Tk):
         
         names = tuple(name for name, heading, width in COLUMNS)
         self.tree = ttk.Treeview(frame, columns=names, show="headings", height=15)
+        
         for name, heading, width in COLUMNS:
             """
-            Clicking a heading sorts by that column.
+            Clicking a heading sorts by that column, double-clicking opens the plant details.
             """
             self.tree.heading(name, text=heading, command=lambda name=name: self.on_heading(name))
             self.tree.column(name, width=width)
+            
         for colour_name, text_colour, in ROW_COLOURS.items():
             self.tree.tag_configure(colour_name, foreground=text_colour)
             
@@ -397,9 +427,9 @@ class PlantApp(tk.Tk):
         """
         Creates the lines under the table (whats hidden, the counts) and the row of buttons
         """
-        self.info = tk.StringVar()
+        self.info = tk.StringVar()          #What is hidden, or why the table is empty
         tk.Label(self, textvariable=self.info).pack(fill="x", padx=8, anchor="w")
-        self.status = tk.StringVar()
+        self.status = tk.StringVar()        # The counts, and how the table is sorted
         tk.Label(self, textvariable=self.status).pack(fill="x", padx=8, anchor="w")
         
         bar = tk.Frame(self)
@@ -431,8 +461,10 @@ class PlantApp(tk.Tk):
         """
         form = PlantForm(self, "Add plant", values={"age_years": "0", "age_months": "0"})
         run_modal(form, self)
+        
         if form.result is None:
             return
+        
         new = form.result
         acquired = core.acquired_from_age(new["age_years"], new["age_months"], date.today())
         plant = core.add_plant(
@@ -443,6 +475,7 @@ class PlantApp(tk.Tk):
             new["interval_days"],
             acquired
         )
+        
         self.refresh(note=f"Added {core.format_id(plant.id)} {plant.name}.")
         self.select_plant(plant.id)
         
@@ -458,6 +491,7 @@ class PlantApp(tk.Tk):
         Import button: pick a JSON file, check all of it, then add its plants after a yes
         """
         path = filedialog.askopenfilename(parent=self, title="Import plants", filetypes=JSON_FILES)
+        
         if not path:
             return
         try:
@@ -469,6 +503,7 @@ class PlantApp(tk.Tk):
             messagebox.showerror("Nothing was imported", "\n".join(lines), parent=self)
             return
         question = f"{core.plural(len(plants), 'plant')} found in {os.path.basename(path)}. Import them?"
+        
         if messagebox.askyesno("Import plants", question, parent=self):
             count = core.import_plants(self.conn, plants)
             self.refresh(note=f"Imported {core.plural(count, 'plant')}.")
@@ -482,6 +517,7 @@ class PlantApp(tk.Tk):
         path = filedialog.asksaveasfilename(
             parent=self, title="Export plants", defaultextension=".json",
             initialfile="my_plants.json", filetypes=JSON_FILES)
+        
         if not path:                    # the file window was cancelled
             return
         try:
@@ -496,6 +532,7 @@ class PlantApp(tk.Tk):
         Double-click on a row: opens that plant.
         """
         row = self.tree.identify_row(event.y)
+        
         if row:
             self.open_plant(int(row))
     
@@ -504,6 +541,7 @@ class PlantApp(tk.Tk):
         Open button: Opens the highlighted plant
         """
         selected = self.tree.selection()
+        
         if not selected:
             self.refresh(note="Click a plant first, then open")
             return
@@ -514,11 +552,12 @@ class PlantApp(tk.Tk):
         Shows the details window and waits until its closed, then redraws the table.
         """
         try: 
-            core.get_plant(self.conn, plant_id)
+            core.get_plant(self.conn, plant_id)         # The plany may have been removed by another window, so check it still exists
         except core.PlantNotFound as error:
             messagebox.showerror("Plant Care", str(error), parent=self)
             self.refresh()
             return
+        
         window = DetailsWindow(self, self.conn, plant_id, on_change=self.refresh)
         run_modal(window, self)
         self.refresh(note=window.message)
@@ -530,6 +569,7 @@ class PlantApp(tk.Tk):
         highlughts a plant's row and scroll to it, if the current view shows it
         """
         row = str (plant_id)
+        
         if self.tree.exists(row):
             self.tree.selection_set(row)
             self.tree.see(row)
@@ -558,7 +598,7 @@ class PlantApp(tk.Tk):
         today = date.today()
         plants = core.get_all_plants(self.conn)
         
-        choices = [ALL_LOCATIONS] + core.known_locations(plants)
+        choices = [ALL_LOCATIONS] + core.known_locations(plants)    # Rebuilds the location dropdown every time, in case a plant was added or removed
         self.location_box["values"] = choices
         if self.location_var.get() not in choices:
             self.location_var.set(ALL_LOCATIONS)
@@ -575,6 +615,8 @@ class PlantApp(tk.Tk):
             descending = self.descending
         )
         
+        # Redraws the table with the plants that match the current settings
+        # The plant's ID is used as the row ID, so it can be selected and scrolled to after a refresh
         for row in self.tree.get_children():
             self.tree.delete(row)
         for plant in shown:
@@ -603,6 +645,7 @@ class PlantApp(tk.Tk):
         Puts an arrow on the headings of the column the table is sorted by.
         """
         for name, heading, width in COLUMNS:
+            
             if name == self.sort_column and not self.today_only:
                 arrow = " \u25bc" if self.descending else " \u25b2"     # down or up triangle
                 self.tree.heading(name, text=heading + arrow)
