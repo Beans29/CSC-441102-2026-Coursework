@@ -6,6 +6,10 @@ Author: X9J77
 The command line interface for the plant watering tracker. It shows a table of plants,
 and lets the user add, edit, water and remove plants. It also lets the user import and
 export plants to a JSON file.
+
+GenAI acknowledgement:
+I acknowledge that i have used Claude Sonnet 5.5 to review a draft of my work and provide feedback
+https://claude.ai
 """
 
 import os

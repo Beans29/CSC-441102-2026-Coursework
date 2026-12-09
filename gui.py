@@ -1,6 +1,6 @@
 """
 File Name: gui.py
-CSC-441102-2026-Coursework
+CSC-44102-2026-Coursework
 Author: X9J77
 
 The graphical user interface for the plant water monitor.
@@ -8,6 +8,11 @@ The main window shows a table of all the plants, with buttons
 to add, open, import and export. Double-clicking a row or clicking
 open shows the details window for that plant, where it can be
 watered,edited or removed. The details window also shows the watering history.
+
+
+GenAI acknowledgement:
+I acknowledge that i have used Claude Sonnet 5.5 to review a draft of my work and provide feedback
+https://claude.ai
 
 """
 import os
@@ -37,7 +42,7 @@ FROM_FIELDS = (
     ("name", "Name", core.parse_name),
     ("plant_type", "Type", core.parse_type),
     ("location", "Location", core.parse_location),
-    ("interval_days", "water every (days)", core.parse_interval_days),
+    ("interval_days", "Water every (days)", core.parse_interval_days),
     ("age_years", "Age: years", core.parse_age_years),
     ("age_months", "Age: months (0 to 11)", core.parse_age_months),
 )
@@ -266,7 +271,7 @@ class DetailsWindow(tk.Toplevel):
             return
         
         self.error.set("")
-        self.feedback.set(f"Saved cahnges to {core.format_id(plant.id)} {form.result['name']}.")
+        self.feedback.set(f"Saved changes to {core.format_id(plant.id)} {form.result['name']}.")
         self.refresh()
         self.on_change()
         

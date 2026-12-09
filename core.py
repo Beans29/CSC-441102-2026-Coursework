@@ -5,6 +5,12 @@ Author: X9J77
 Contains the core logic of the application, including: input validation,
 date calculations, sorting and filtering, and database access. Nothing in
 this file interacts with the user, and nothing in this file knows about the GUI or CLI.
+
+
+GenAI acknowledgement:
+I acknowledge that i have used Claude Sonnet 5.5 to review a draft of my work and provide feedback
+https://claude.ai
+
 """
 
 import calendar
@@ -28,7 +34,7 @@ MAX_INTERVAL_DAYS = 365
 MAX_AGE_YEARS = 999
 
 
-FIELD_LABLES = {            # Maps the field names to their labels for error messages
+FIELD_LABELS = {            # Maps the field names to their labels for error messages
     "name": "Name",
     "plant_type": "Type",
     "location": "Location",}
@@ -75,7 +81,9 @@ class ValidationError(Exception):
         self.message = message
         
 class PlantNotFound(Exception):
-    """An ID was given that no plant has. Raised by get_plant_by_id()"""
+    """
+    An ID was given that no plant has. Raised by get_plant()
+    """
     
 class ImportFailed(Exception):
     """
@@ -102,7 +110,7 @@ def clean_text(raw: str, field_name: str, max_len: int) -> str:
     Cleans and validate a text field
     """
     text = raw.strip()
-    label = FIELD_LABLES[field_name]
+    label = FIELD_LABELS[field_name]
     if not text:
         raise ValidationError(field_name, f"{label} cannot be empty.")
     if len(text) > max_len:
@@ -110,7 +118,7 @@ def clean_text(raw: str, field_name: str, max_len: int) -> str:
     return text
     
 def parse_name(raw: str) -> str:
-    """"
+    """
     Checks a plant's name is valid
     """
     return clean_text(raw, "name", MAX_NAME)
